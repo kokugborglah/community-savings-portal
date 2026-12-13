@@ -1,7 +1,9 @@
 # Reporting a security problem
 
-This code runs a real savings group. If you find a vulnerability, please do not open a public issue.
+Report it privately through GitHub: open the **Security** tab of this repository and click **Report a vulnerability**. 
 
-Send details to the author through [LinkedIn](https://linkedin.com/in/dennisgborglah) with "Security" in the first line: what you found, how to reproduce it and what an attacker could do with it. You will get a reply within 7 days.
+Include what you found, how to reproduce it and what an attacker could do with it. 
 
-Please do not test against the live group's deployment. Deploy your own copy (see the README) and test that.
+You will get a reply within 7 days. 
+
+If you cannot use GitHub, message the author on [LinkedIn](https://linkedin.com/in/dennisgborglah) with "Security" in the first line.
