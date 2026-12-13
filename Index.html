@@ -8,6 +8,7 @@
   <title>Member Portal</title>
   <!--
     COMMUNITY SAVINGS PORTAL - Index.html (client side)
+    Version 2.9.4 - 2026-12-13. Dismiss-all button for alerts. SEC-18 restored: document address allowlist, payout preference buttons use the delegated listener.
     Version 2.9.3 - 2026-12-13. Executive dashboard moved into the Admin Console (admin session protected).
     Version 2.9.1 - 2026-12-03. Storage resilience, fast portal load & full-screen login fix.
   -->
@@ -1782,7 +1783,7 @@
 
   <script>
     /* ------------------------------------------------------------------ state */
-    const CLIENT_VERSION = '2.9.3';
+    const CLIENT_VERSION = '2.9.4';
     const S = { token: '', data: null, tab: 'home', docsLoaded: false, adminHealthLoaded: false, picks: {}, dirty: {}, codeEmail: '', invite: '', txnQuery: '', txnChip: 'all', reviewSubView: 'ledger', smsRawList: [], smsFilteredList: [], smsFocus: 'susu', smsPod: 'all', smsMember: 'all', smsSearch: '', smsFileName: '' };
     const TOKEN_KEY = 'susuToken', THEME_KEY = 'susuTheme';
     const store = {
@@ -1797,6 +1798,8 @@
     const lower_ = v => String(v == null ? '' : v).trim().toLowerCase();
     const money = n => (S.data ? S.data.config.currency : 'GHS') + ' ' + Number(n || 0).toLocaleString();
     const empty = t => `<p class="empty">${esc(t)}</p>`;
+    // SEC-18: only Google Drive pages and inline images may be shown in the document viewer
+    const isSafeDocSrc = src => /^https:\/\/drive\.google\.com\//i.test(String(src || '')) || /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(String(src || ''));
     const makeCode = () => 'SUSU-' + Math.random().toString(36).slice(2, 8).toUpperCase();
 
     const IDEMPOTENT_CALLS = { getDashboard: 1, getDocs: 1, getInviteInfo: 1, getJoinInfo: 1, getAdminHealthWarnings: 1 };
@@ -2104,9 +2107,34 @@
         x.type = 'button'; x.className = 'ghost'; x.textContent = '\u2715';
         x.title = 'Dismiss until you sign out'; x.setAttribute('aria-label', 'Dismiss this alert');
         x.style.cssText = 'position:absolute;top:6px;right:6px;padding:2px 8px;font-size:13px;line-height:1.2';
-        x.addEventListener('click', () => { gone[key] = 1; store.set(DISMISS_KEY, JSON.stringify(gone)); b.remove(); });
+        x.addEventListener('click', () => { gone[key] = 1; store.set(DISMISS_KEY, JSON.stringify(gone)); b.remove(); updateDismissAll(); });
+        b.dataset.dkey = key;
         b.appendChild(x);
       });
+      updateDismissAll();
+    }
+    // 2.9.4: one button to dismiss every dismissable alert at once (shown when two or more are open)
+    function updateDismissAll() {
+      const wEl = $('warnings'); if (!wEl) return;
+      const open = Array.from(wEl.querySelectorAll('.banner[data-dkey]'));
+      let bar = $('dismiss-all-bar');
+      if (open.length < 2) { if (bar) bar.remove(); return; }
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'dismiss-all-bar';
+        bar.style.cssText = 'display:flex;justify-content:flex-end;margin-bottom:8px';
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'ghost'; btn.id = 'dismiss-all-btn';
+        btn.addEventListener('click', () => {
+          const gone = DISMISSED || {};
+          wEl.querySelectorAll('.banner[data-dkey]').forEach(b => { gone[b.dataset.dkey] = 1; b.remove(); });
+          DISMISSED = gone; store.set(DISMISS_KEY, JSON.stringify(gone));
+          updateDismissAll();
+        });
+        bar.appendChild(btn);
+        wEl.insertBefore(bar, wEl.firstChild);
+      }
+      $('dismiss-all-btn').textContent = '\u2715 Dismiss all ' + open.length + ' alerts';
     }
 
     /* ------------------------------------------------------------------ rendering */
@@ -2219,7 +2247,7 @@
               ? `<p class="muted">You reported receiving ${money(p.amountReceived)}: "${esc(p.memberNote)}". The Board Admin is looking into it. If the money has now arrived in full, confirm below.</p>`
               : '<p class="muted">Check your MoMo / GhanaPay wallet. Your confirmation is kept as the group\'s record of this payout.</p>'}
         <div class="actions">
-          <button class="good" data-act="po-yes" data-id="${esc(p.id)}" data-advance="${p.advanceAmount || 0}" data-offset="${p.contributionOffset || 0}" data-split="${p.splits && p.splits.length ? '1' : ''}">${confirmText}</button>
+          <button class="good" data-act="po-yes" data-id="${esc(p.id)}" data-advance="${p.advanceAmount || 0}" data-offset="${p.contributionOffset || 0}" data-split="${p.splits && p.splits.length ? '1' : ''}">${esc(confirmText)}</button>
           ${p.status === 'Problem reported' ? '' : `<button class="bad" data-act="po-no" data-id="${esc(p.id)}" data-amt="${esc(p.memberShare || p.amount)}">Report a problem</button>`}
         </div>
       </div>`;
@@ -2245,15 +2273,15 @@
         <div style="margin:10px 0">
           <label style="font-weight:600;margin-bottom:4px;display:block">Quick Select Advance Amount:</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <button type="button" class="ghost" onclick="$('pi-advance-amt').value=0; updatePrefPreview(${payoutAmt})">GHS 0 (Full Payout)</button>
-            <button type="button" class="ghost" onclick="$('pi-advance-amt').value=1000; updatePrefPreview(${payoutAmt})">GHS 1,000 (1 Cycle Advance)</button>
-            <button type="button" class="ghost" onclick="$('pi-advance-amt').value=2000; updatePrefPreview(${payoutAmt})">GHS 2,000 (2 Cycles Advance)</button>
+            <button type="button" class="ghost" data-act="pi-preset" data-amt="0" data-pref-max="${Number(payoutAmt) || 0}">GHS 0 (Full Payout)</button>
+            <button type="button" class="ghost" data-act="pi-preset" data-amt="1000" data-pref-max="${Number(payoutAmt) || 0}">GHS 1,000 (1 Cycle Advance)</button>
+            <button type="button" class="ghost" data-act="pi-preset" data-amt="2000" data-pref-max="${Number(payoutAmt) || 0}">GHS 2,000 (2 Cycles Advance)</button>
           </div>
         </div>
         <div class="row">
           <div>
             <label for="pi-advance-amt">Advance contribution to retain (GHS)</label>
-            <input id="pi-advance-amt" type="number" min="0" max="${payoutAmt}" step="1" value="${inst.advanceAmount || 0}" oninput="updatePrefPreview(${payoutAmt})">
+            <input id="pi-advance-amt" type="number" min="0" max="${payoutAmt}" step="1" value="${Number(inst.advanceAmount) || 0}" data-pref-max="${Number(payoutAmt) || 0}">
           </div>
           <div>
             <label for="pi-notes">Special notes for Board Admin (optional)</label>
@@ -2264,7 +2292,7 @@
           Calculation: Total Pot: <strong>${money(payoutAmt)}</strong> - Advance Retained: <strong style="color:#059669">${money(inst.advanceAmount || 0)}</strong> = Net MoMo Transfer: <strong style="color:var(--primary)">${money(Math.max(0, payoutAmt - (inst.advanceAmount || 0)))}</strong>
         </div>
         <div class="actions" style="margin-top:8px">
-          <button class="good" onclick="doSavePayoutPreference(this, ${payoutAmt})">Save payout preference</button>
+          <button class="good" data-act="pi-save" data-pref-max="${Number(payoutAmt) || 0}">Save payout preference</button>
         </div>
       </div>`;
         }
@@ -4446,6 +4474,7 @@
     async function openDoc(btn, id) {
       const res = await act(btn, 'openDocument', [S.token, id]);
       if (!res) return;
+      if (!isSafeDocSrc(res.src)) { toast('This document address was blocked because it is not a Google Drive link.', true); return; }
       if (res.kind === 'link') { window.open(res.src, '_blank', 'noopener'); return; }
       $('doc-title').textContent = res.name;
       $('doc-body').innerHTML = '';
@@ -4749,6 +4778,7 @@
     /* ------------------------------------------------------------------ terms and bylaws */
     const termsHtml = t => t.map(p => `<p>${esc(p)}</p>`).join('');
     function showFrame(name, src) {
+      if (!isSafeDocSrc(src)) { toast('This document address was blocked because it is not a Google Drive link.', true); return; }
       $('doc-title').textContent = name; $('doc-body').innerHTML = '';
       const el = document.createElement('iframe'); el.src = src; el.title = name;
       $('doc-body').appendChild(el); $('doc-modal').classList.remove('hidden');
@@ -4998,7 +5028,12 @@
         case 'sms-details': toggleSmsDetails(Number(b.dataset.fidx)); break;
         case 'switch-pod': doSwitchPod(b.dataset.pod); break;
         case 'unlink-acc': doUnlinkAccount(b, b.dataset.email); break;
+        case 'pi-preset': $('pi-advance-amt').value = Number(b.dataset.amt) || 0; updatePrefPreview(Number(b.dataset.prefMax) || 0); break;
+        case 'pi-save': doSavePayoutPreference(b, Number(b.dataset.prefMax) || 0); break;
       }
+    });
+    document.addEventListener('input', e => {
+      if (e.target && e.target.id === 'pi-advance-amt') updatePrefPreview(Number(e.target.dataset.prefMax) || 0);
     });
     document.addEventListener('change', e => {
       const p = e.target.dataset && e.target.dataset.pick;

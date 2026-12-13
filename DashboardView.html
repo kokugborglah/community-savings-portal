@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- DashboardView.html  -  Version 2.9.4  -  2026-12-13 (SEC-13: sample member data removed from the preview fallback) -->
 <!-- DashboardView.html  -  Version 2.9.3  -  2026-12-13 -->
 <html lang="en">
 <head>
@@ -767,99 +768,15 @@
           })
           .getDashboardData();
       } else {
-        // Fallback preview data matching schema for testing outside of Sheets
+        // Outside the portal and outside Apps Script there is no data source. SEC-13: no sample
+        // records are kept in the file, so the page renders empty.
         setTimeout(() => {
           btn.innerHTML = 'Refresh Data';
           btn.disabled = false;
-          renderDashboard({
-            success: true,
-            timestamp: new Date().toISOString(),
-            currency: 'GHS',
-            overview: {
-              totalPods: 2,
-              activePods: 1,
-              openPods: 1,
-              activeMembers: 11,
-              contributionRate: 98,
-              payoutRate: 92,
-              openDisputes: 0,
-              disputeResolutionRate: 100,
-              avgResolutionHours: 18.5
-            },
-            pods: [
-              {
-                podId: 'POD-ALPHAPOD',
-                podName: 'Alpha Pod',
-                status: 'ACTIVE',
-                memberCount: 6,
-                maxSize: 6,
-                startDate: '2026-09-01',
-                frequency: 'Semi-monthly',
-                payoutAmount: 6000,
-                currentRound: 1,
-                expectedCollection: 6000,
-                actualCollection: 6000,
-                disbursedAmount: 6000,
-                contributionRate: 100,
-                payoutRate: 100
-              },
-              {
-                podId: 'POD-BETAPOD',
-                podName: 'Beta Pod',
-                status: 'OPEN',
-                memberCount: 5,
-                maxSize: 6,
-                startDate: '2026-10-01',
-                frequency: 'Monthly',
-                payoutAmount: 5000,
-                currentRound: 1,
-                expectedCollection: 0,
-                actualCollection: 0,
-                disbursedAmount: 0,
-                contributionRate: 100,
-                payoutRate: 100
-              }
-            ],
-            cycleEvidence: [
-              {
-                evidenceId: 'EV-ALP-R01-S01',
-                podName: 'Alpha Pod',
-                round: 1,
-                slot: 1,
-                scheduledDate: '2026-09-15',
-                targetPot: 6000,
-                collectedAmount: 6000,
-                contributionRate: 100,
-                recipientName: 'Ama Sample',
-                recipientMemberId: 'CS-MEMB01',
-                recipientEmail: 'member.d@example.com',
-                disbursedAmount: 6000,
-                transactionRef: 'PO-0000000001',
-                status: 'Confirmed by member',
-                confirmedDate: '2026-09-30',
-                auditStatus: 'Verified & Audited'
-              },
-              {
-                evidenceId: 'EV-ALP-R01-S02',
-                podName: 'Alpha Pod',
-                round: 1,
-                slot: 2,
-                scheduledDate: '2026-10-15',
-                targetPot: 6000,
-                collectedAmount: 6000,
-                contributionRate: 100,
-                recipientName: 'Esi Sample',
-                recipientMemberId: 'CS-MEMB02',
-                recipientEmail: 'member.f@example.com',
-                disbursedAmount: 5000,
-                transactionRef: '000000000001',
-                status: 'Awaiting confirmation',
-                confirmedDate: '',
-                auditStatus: 'Delivered - Advance Retained GHS 1,000'
-              }
-            ],
-            disputes: []
-          });
+          renderDashboard({ success: true, timestamp: new Date().toISOString(), currency: 'GHS',
+            overview: { totalPods: 0, activePods: 0, openPods: 0, activeMembers: 0, contributionRate: 0, payoutRate: 0, openDisputes: 0, disputeResolutionRate: 0, avgResolutionHours: 0 },
+            pods: [], cycleEvidence: [], disputes: [] });
+          showAlert('Preview only: open the dashboard from the portal Admin Console to see live data.', false);
         }, 400);
       }
     }

@@ -1,7 +1,8 @@
+// Dashboard.gs  -  Version 2.9.4  -  2026-12-13 (SEC-17: columns found by header name)
 // Dashboard.gs  -  Version 2.9.3  -  2026-12-13 (dashboard served from the Admin Console; SEC-11/12/13 fixes from 2.9.2)
 /**
  * ============================================================================
- * COMMUNITY SAVINGS PORTAL - Executive Management Dashboard (Dashboard.gs)
+ * COMMUNITY SAVINGS - Executive Management Dashboard (Dashboard.gs)
  * ============================================================================
  * Server-side Google Apps Script component.
  * Reads existing sheets (Pods, Members/Users, Savings, Payments, Payouts, Disputes)
@@ -221,6 +222,40 @@ function readSheetRaw_(ss, sheetName, fallbackName) {
   return { headers: headers, rows: rows };
 }
 
+// ---------------------------------------------------------------------------
+// SEC-17: find each column by its header text, so a moved or inserted column in
+// the sheet cannot make the dashboard read the wrong field (for example role or
+// removedAt). The fixed numbers in DASHBOARD_CONFIG.COLUMNS are only a fallback
+// for a sheet with no matching header.
+// ---------------------------------------------------------------------------
+const DASHBOARD_ALIASES_ = {
+  Pods: { podId: ['podid'], podName: ['podname', 'pod'], memberCount: ['membercount', 'members'], dateCreated: ['datecreated', 'created'],
+          startDate: ['cyclestartdate', 'startdate'], payoutAmount: ['payoutamount', 'payout'], round: ['cycleround', 'round'] },
+  Members: { email: ['email'], name: ['name', 'fullname'], role: ['role'], podName: ['podname', 'pod'], phone: ['phone'],
+             approvedAt: ['approvedat'], removedAt: ['removedat'], memberId: ['memberid'] },
+  Savings: { payoutDate: ['payoutdate'], payoutAmount: ['payoutamount'], cycle: ['cycle', 'slot'] },
+  Payments: { podName: ['podname', 'pod'], round: ['cycleround', 'round'], loggedBy: ['loggedby'], deliveredTo: ['deliveredto'], deliveredAt: ['deliveredat'] },
+  Payouts: { payoutId: ['payoutid'], podName: ['podname', 'pod'], round: ['cycleround', 'round'], recipient: ['recipientemail', 'recipient'],
+             reference: ['transactionreference', 'reference'], phone: ['paidtonumber', 'phone'], flaggedAt: ['adminflaggedat', 'flaggedat'],
+             amountToMember: ['amounttomember'], advanceRetained: ['advanceretained'] },
+  Disputes: { disputeId: ['disputeid', 'id'], memberEmail: ['memberemail', 'email'] }
+};
+function normHeader_(h) { return String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function resolveDashCols_(headers, table) {
+  const fallback = DASHBOARD_CONFIG.COLUMNS[table] || {};
+  const aliases = DASHBOARD_ALIASES_[table] || {};
+  const pos = {};
+  (headers || []).forEach((h, i) => { const k = normHeader_(h); if (k && pos[k] == null) pos[k] = i; });
+  const out = {};
+  Object.keys(fallback).forEach(key => {
+    const names = (aliases[key] || []).concat([normHeader_(key)]);
+    let found = null;
+    for (let i = 0; i < names.length && found == null; i++) if (pos[names[i]] != null) found = pos[names[i]];
+    out[key] = found != null ? found : fallback[key];
+  });
+  return out;
+}
+
 /**
  * Safe cell accessor using 0-based index.
  */
@@ -297,8 +332,6 @@ function adminDashboardCsv(token) {
 
 function buildDashboardData_() {
   const ss = getDashboardSpreadsheet_();
-  const cols = DASHBOARD_CONFIG.COLUMNS;
-
   // 1. Read Sheets
   const podsData = readSheetRaw_(ss, DASHBOARD_CONFIG.SHEET_NAMES.PODS);
   const membersData = readSheetRaw_(ss, DASHBOARD_CONFIG.SHEET_NAMES.MEMBERS, 'Members');
@@ -306,6 +339,14 @@ function buildDashboardData_() {
   const paymentsData = readSheetRaw_(ss, DASHBOARD_CONFIG.SHEET_NAMES.PAYMENTS);
   const payoutsData = readSheetRaw_(ss, DASHBOARD_CONFIG.SHEET_NAMES.PAYOUTS);
   const disputesData = readSheetRaw_(ss, DASHBOARD_CONFIG.SHEET_NAMES.DISPUTES);
+  const cols = {
+    Pods: resolveDashCols_(podsData.headers, 'Pods'),
+    Members: resolveDashCols_(membersData.headers, 'Members'),
+    Savings: resolveDashCols_(savingsData.headers, 'Savings'),
+    Payments: resolveDashCols_(paymentsData.headers, 'Payments'),
+    Payouts: resolveDashCols_(payoutsData.headers, 'Payouts'),
+    Disputes: resolveDashCols_(disputesData.headers, 'Disputes')
+  };
 
   // 2. Parse Members
   const membersList = [];

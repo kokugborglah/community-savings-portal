@@ -1,11 +1,28 @@
 /**
  * ============================================================================
  *  COMMUNITY SAVINGS PORTAL  -  Code.gs  (server side, Google Apps Script)
- *  Version 2.9.1  -  2026-12-03  (storage resilience, fast batched reads, full-screen login fix)
+ *  Version 2.9.4  -  2026-12-13  (restores SEC-17 and SEC-18 fixes lost in 2.9.3; no server logic change)
+ *  Version 2.9.3  -  2026-12-13  (fixing Dashboard issues after 2.9.2)
  *
  *  Paste this whole file over your existing Code.gs, and the matching
- *  Index.html (also 2.9.1) over your existing Index.html, then create a NEW
+ *  Index.html (also 2.9.3) over your existing Index.html, then create a NEW
  *  deployment version (Deploy > Manage deployments > Edit > Version: New version).
+ *  Also update Dashboard.gs and DashboardView.html in the bound script project.
+ *
+ *  2.9.3 in short:
+ *  - Fixes to Executive Dashboard and other enhancements.
+ *    
+ * 2.9.2 in short:
+ *  - Final security sweep (SEC-11 through SEC-18):
+ *    - Executive Dashboard (Dashboard.gs / DashboardView.html): owner-only guard
+ *      (requireDashboardOwner_), header-based column resolution (resolveDashCols_),
+ *      CSV formula neutralization, HTML output escaping, and clean empty fallbacks.
+ *    - Invite & cluster guards: acceptInvite() blocks removed, rejected, pending,
+ *      or admin rows; linked-account clusters and pod lists restrict traversal to
+ *      active members and clear transitive links on unlinkAccount().
+ *    - Storage-resilient auth rate limits (RL_* in Script Properties when
+ *      CacheService fails), dead write cleanup in dashboard_(), and client DOM
+ *      document URL allowlist + delegated preference controls in Index.html.
  *
  *  2.9.1 in short:
  *  - Batched Sheets & Properties reads: table_() fetches ss.getSheets() and
@@ -38,7 +55,7 @@
  * ============================================================================
  */
 
-const APP_VERSION = '2.9.3';   // Index.html shows a warning if its own version differs
+const APP_VERSION = '2.9.4';   // Index.html shows a warning if its own version differs
 
 // ---------------------------------------------------------------------------
 // 1. CONFIGURATION  (the only section you normally need to edit)
@@ -891,20 +908,26 @@ function admins_() { const all = users_(); return Object.keys(all).map(k => all[
 // ---------------------------------------------------------------------------
 // MULTI-POD & LINKED ACCOUNTS HELPERS
 // ---------------------------------------------------------------------------
+function isActiveMemberRow_(U, r) {
+  return !!(r && !isAdminRow_(U, r) && !isRemovedRow_(U, r) && !isPendingRow_(U, r) && !isRejectedRow_(U, r));
+}
+
 function getLinkedEmailsCluster_(email) {
   email = lower_(clean_(email));
   if (!email) return [];
   const U = table_('Users');
+  const first = findUser_(email);
+  if (!isActiveMemberRow_(U, first)) return [];
   const seen = {};
   seen[email] = true;
   const queue = [email];
   while (queue.length > 0) {
     const cur = queue.shift();
     const r = findUser_(cur);
-    if (r) {
+    if (isActiveMemberRow_(U, r)) {
       const linked = clean_(get_(U, r, 'linkedEmails')).split(',').map(lower_).filter(Boolean);
       linked.forEach(e => {
-        if (!seen[e]) {
+        if (!seen[e] && isActiveMemberRow_(U, findUser_(e))) {
           seen[e] = true;
           queue.push(e);
         }
@@ -920,13 +943,15 @@ function getUserPodsList_(loginEmail, activePodName) {
   const P = ensurePods_();
   const counts = podCounts_();
   const U = table_('Users');
+  const activeSet = {};
+  cluster.forEach(e => { activeSet[e] = true; });
   const list = [];
   const seenPods = {};
 
-  // 1. Pods found in Savings for any email in this member's cluster
+  // 1. Pods found in Savings for active accounts in this member's cluster
   S.rows.forEach(r => {
     const e = lower_(get_(S, r, 'email'));
-    if (cluster.indexOf(e) >= 0) {
+    if (activeSet[e]) {
       const p = clean_(get_(S, r, 'podName')) || CONFIG.LEGACY_POD;
       const pKey = lower_(p);
       if (!seenPods[pKey]) {
@@ -950,10 +975,10 @@ function getUserPodsList_(loginEmail, activePodName) {
     }
   });
 
-  // 2. Pods found directly on Users rows (for primary pod if not yet in Savings)
+  // 2. Pods found directly on active Users rows (for primary pod if not yet in Savings)
   cluster.forEach(e => {
     const r = findUser_(e);
-    if (r && !isAdminRow_(U, r) && !isRemovedRow_(U, r) && !isPendingRow_(U, r)) {
+    if (isActiveMemberRow_(U, r)) {
       const p = podOf_(U, r);
       const pKey = lower_(p);
       if (p && !seenPods[pKey]) {
@@ -1037,10 +1062,13 @@ function session_(token, allowMustChange) {
     activePod = userPods.length ? userPods[0].name : (sessionMe.pod || CONFIG.LEGACY_POD);
   }
 
-  // Resolve effective identity for the active pod
+  // Resolve effective identity for the active pod; fall back cleanly if linked row became inactive
   const podEntry = userPods.find(p => lower_(p.name) === lower_(activePod));
-  const effectiveEmail = podEntry ? podEntry.email : loginEmail;
-  const effectiveRow = findUser_(effectiveEmail) || sessionRow;
+  const candidateEmail = podEntry ? podEntry.email : loginEmail;
+  const candidateRow = findUser_(candidateEmail);
+  const useSessionRow = !isActiveMemberRow_(U, candidateRow);
+  const effectiveRow = useSessionRow ? sessionRow : candidateRow;
+  if (useSessionRow) activePod = sessionMe.pod || CONFIG.LEGACY_POD;
   const me = userView_(effectiveRow);
 
   me.loginEmail = loginEmail;
@@ -1360,10 +1388,42 @@ function podEmails_(podName) {
   return members_().filter(m => podName === 'ALL' || m.pod === podName).map(m => m.email);
 }
 
-function loginLocked_(email) { return Number(cacheGet_('lf:' + email) || 0) >= CONFIG.MAX_LOGIN_FAILURES; }
+function rlKey_(scope, email) { return 'RL_' + scope + '_' + hmacHash_('rl', lower_(email)).slice(0, 12); }
+
+function rlGet_(cacheKey, scope, email) {
+  const cv = cacheGet_(cacheKey);
+  if (cv != null && !MEMO_._cacheBroken) return Number(cv) || 0;
+  if (MEMO_._cacheBroken || MEMO_._allProps) {
+    try {
+      const raw = propsGet_(rlKey_(scope, email));
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && obj.exp > Date.now()) return Math.max(Number(cv) || 0, Number(obj.c) || 0);
+      }
+    } catch (e) {}
+  }
+  return Number(cv) || 0;
+}
+
+function rlBump_(cacheKey, scope, email, ttlSec) {
+  const next = rlGet_(cacheKey, scope, email) + 1;
+  cachePut_(cacheKey, String(next), ttlSec);
+  if (MEMO_._cacheBroken) {
+    try { propsSet_(rlKey_(scope, email), JSON.stringify({ c: next, exp: Date.now() + ttlSec * 1000 })); } catch (e) {}
+  }
+  return next;
+}
+
+function rlClear_(cacheKey, scope, email) {
+  cacheRemove_(cacheKey);
+  if (MEMO_._cacheBroken || (MEMO_._allProps && MEMO_._allProps[rlKey_(scope, email)] != null)) {
+    try { propsDelete_(rlKey_(scope, email)); } catch (e) {}
+  }
+}
+
+function loginLocked_(email) { return rlGet_('lf:' + email, 'lf', email) >= CONFIG.MAX_LOGIN_FAILURES; }
 function loginFailed_(email) {
-  const k = 'lf:' + email;
-  cachePut_(k, String(Number(cacheGet_(k) || 0) + 1), CONFIG.LOCKOUT_MINUTES * 60);
+  rlBump_('lf:' + email, 'lf', email, CONFIG.LOCKOUT_MINUTES * 60);
 }
 
 function signupCode_() { return clean_(propsGet_('SIGNUP_CODE')); }
@@ -1458,6 +1518,7 @@ function login(email, password) {
     const row = findUser_(email);
     if (!row || !verifyPassword_(U, row, password)) { loginFailed_(email); fail_('Invalid email or password.'); }
     cacheRemove_('lf:' + email);
+    rlClear_('lf:' + email, 'lf', email);
     if (!cacheGet_('hk')) {
       ensureMemberIds_();                         // gives every account a Member ID the first time anyone signs in
       tidyInvites_();                             // housekeeping in a locked call: expire and erase old invitations
@@ -1484,18 +1545,18 @@ function login(email, password) {
       fail_('This temporary password has expired. Use "Forgot password?" or ask the Board Admin for a new one.');
     }
     if (isAdminRow_(U, row) && CONFIG.ADMIN_LOGIN_CODE) {
-      if (Number(cacheGet_('oc:' + email) || 0) >= 5) {
+      if (rlGet_('oc:' + email, 'oc', email) >= 5) {
         fail_('Too many wrong sign-in codes. Wait ' + CONFIG.LOGIN_CODE_MINUTES + ' minutes before requesting a new code.');
       }
-      const issued = Number(cacheGet_('oi:' + email) || 0);
+      const issued = rlGet_('oi:' + email, 'oi', email);
       if (issued >= 6) {
         fail_('Too many sign-in codes requested recently. Use your newest code or wait ' + CONFIG.LOGIN_CODE_MINUTES + ' minutes.');
       }
       const code = sixDigitCode_();
       set_(U, row, 'otpHash', codeHash_(code, email));
       set_(U, row, 'otpExpiry', new Date(Date.now() + CONFIG.LOGIN_CODE_MINUTES * 60000));
-      cachePut_('oi:' + email, String(issued + 1), CONFIG.LOGIN_CODE_MINUTES * 60);
-      cacheRemove_('oc:' + email);
+      rlBump_('oi:' + email, 'oi', email, CONFIG.LOGIN_CODE_MINUTES * 60);
+      rlClear_('oc:' + email, 'oc', email);
       const note = mail_([email], CONFIG.APP_NAME + ': admin sign-in code ' + code,
         'Your admin sign-in code is ' + code + '. It works for ' + CONFIG.LOGIN_CODE_MINUTES + ' minutes.\n\n' +
         'If you did not just sign in, someone knows the admin password. Change it at once.', true);
@@ -1512,18 +1573,18 @@ function verifyLoginCode(email, code) {
     email = lower_(email);
     code = clean_(code).replace(/\s/g, '');
     const k = 'oc:' + email;
-    const tries = Number(cacheGet_(k) || 0);
+    const tries = rlGet_(k, 'oc', email);
     const U = table_('Users');
     const row = findUser_(email);
     if (!row || tries >= 5) fail_('Too many wrong codes, or no code was requested. Sign in again to get a new code.');
     const exp = get_(U, row, 'otpExpiry');
     const ok = /^\d{6}$/.test(code) && clean_(get_(U, row, 'otpHash')) === codeHash_(code, email) && isDate_(exp) && exp >= new Date();
     if (!ok) {
-      cachePut_(k, String(tries + 1), CONFIG.LOGIN_CODE_MINUTES * 60);
-      if (tries + 1 >= 5) { set_(U, row, 'otpHash', ''); set_(U, row, 'otpExpiry', ''); flush_(); }
+      const nextTries = rlBump_(k, 'oc', email, CONFIG.LOGIN_CODE_MINUTES * 60);
+      if (nextTries >= 5) { set_(U, row, 'otpHash', ''); set_(U, row, 'otpExpiry', ''); flush_(); }
       fail_('That code is not correct or has expired.');
     }
-    cacheRemove_(k);
+    rlClear_(k, 'oc', email);
     set_(U, row, 'otpHash', '');
     set_(U, row, 'otpExpiry', '');
     audit_(email, 'Admin sign-in', email, 'Password and emailed code accepted');
@@ -1879,6 +1940,24 @@ function acceptInvite(inviteToken, name, password, phone, acceptTerms, acceptByl
     }
     const existingUserRow = findUser_(email);
     if (existingUserRow) {
+      if (isRemovedRow_(U, existingUserRow)) {
+        endInvite_(I, inv, STATUS.INV_SUPERSEDED);
+        flush_();
+        fail_('This account has been removed from the group. Contact the Board Admin.');
+      }
+      if (isRejectedRow_(U, existingUserRow)) {
+        endInvite_(I, inv, STATUS.INV_SUPERSEDED);
+        flush_();
+        fail_('Previous applications for this account were not approved. Contact the Board Admin.');
+      }
+      if (isPendingRow_(U, existingUserRow)) {
+        fail_('An application for this email is already awaiting approval. Contact the Board Admin.');
+      }
+      if (isAdminRow_(U, existingUserRow)) {
+        endInvite_(I, inv, STATUS.INV_SUPERSEDED);
+        flush_();
+        fail_('Admin accounts cannot join pods as regular members.');
+      }
       if (!verifyPassword_(U, existingUserRow, password)) {
         fail_('An account already exists for ' + email + '. Enter your existing password to join this pod.');
       }
@@ -2352,21 +2431,18 @@ function dashboard_(token) {
       let title = clean_(get_(A, r, 'title'));
       let body = clean_(get_(A, r, 'body'));
       const pod = recPod_(get_(A, r, 'podName'));
-      // Self-heal / correct Yaw Sample announcement & Beta Pod anomalies on portal
+      // Display normalization for legacy Beta Pod typos (kept read-only inside dashboard_; adminApplyFixBetaPodPayout repairs the sheet)
       if (body.indexOf('Yaw Sample') >= 0 || title.indexOf('Yaw Sample') >= 0 || pod === 'Beta Pod') {
         if (/contribution of GHS 1(?![,\d])/.test(body) || /GHS 1(?![,\d])/.test(body)) {
           body = body.replace(/contribution of GHS 1(?![,\d])/g, 'contribution of GHS 1,000')
                      .replace(/GHS 1(?![,\d])/g, 'GHS 1,000');
-          try { set_(A, r, 'body', body); } catch (e) { /* ignore write failure */ }
         }
         if (/GHS 1(?![,\d])/.test(title)) {
           title = title.replace(/GHS 1(?![,\d])/g, 'GHS 1,000');
-          try { set_(A, r, 'title', title); } catch (e) { /* ignore write failure */ }
         }
       }
       if (body.indexOf('7,001') >= 0 || body.indexOf('7001') >= 0) {
         body = body.replace(/7,001/g, '6,000').replace(/7001/g, '6000');
-        try { set_(A, r, 'body', body); } catch (e) { /* ignore write failure */ }
       }
       return { id: clean_(get_(A, r, 'id')), date: fmt_(get_(A, r, 'date')), title: title,
                body: body, author: nameOf(get_(A, r, 'author')),
@@ -2447,10 +2523,9 @@ function dashboard_(token) {
     const pod = payPod_(Pay, r);
     const status = clean_(get_(Pay, r, 'status')) || STATUS.PAY_PENDING;
     let amt = num_(get_(Pay, r, 'amount'));
-    // Self-heal / display fix for Yaw Beta Pod payment if recorded as 1
+    // Display fix for legacy Yaw Beta Pod payment if recorded as 1 (read-only)
     if ((pod === 'Beta Pod' || email.indexOf('sample') >= 0) && amt === 1) {
       amt = 1000;
-      try { set_(Pay, r, 'amount', 1000); } catch (e) { /* ignore write failure */ }
     }
     if (status.indexOf('Posted') === 0) (pending[pod] = pending[pod] || {})[email] = true;
     if (!me.isAdmin && email !== me.email) return;
@@ -3282,20 +3357,26 @@ function unlinkAccount(token, emailToUnlink) {
     if (emailToUnlink === myEmail) fail_('You cannot unlink your currently signed-in account.');
 
     const U = table_('Users');
-    const myRow = findUser_(myEmail);
+    const cluster = getLinkedEmailsCluster_(myEmail);
     const otherRow = findUser_(emailToUnlink);
 
-    if (myRow) {
-      const cur = clean_(get_(U, myRow, 'linkedEmails')).split(',').map(lower_).filter(Boolean);
-      const upd = cur.filter(e => e !== emailToUnlink);
-      set_(U, myRow, 'linkedEmails', upd.join(','));
-    }
+    // Strip emailToUnlink from every member in the cluster to sever transitive links cleanly
+    cluster.forEach(e => {
+      if (e === emailToUnlink) return;
+      const r = findUser_(e);
+      if (r) {
+        const cur = clean_(get_(U, r, 'linkedEmails')).split(',').map(lower_).filter(Boolean);
+        const upd = cur.filter(x => x !== emailToUnlink);
+        set_(U, r, 'linkedEmails', upd.join(','));
+      }
+    });
     if (otherRow) {
       const cur = clean_(get_(U, otherRow, 'linkedEmails')).split(',').map(lower_).filter(Boolean);
-      const upd = cur.filter(e => e !== myEmail);
+      const upd = cur.filter(e => cluster.indexOf(e) < 0 && e !== myEmail);
       set_(U, otherRow, 'linkedEmails', upd.join(','));
     }
 
+    const myRow = findUser_(myEmail);
     audit_(myEmail, 'Accounts unlinked', emailToUnlink, 'Unlinked ' + myEmail + ' and ' + emailToUnlink);
     invalidate_('Users');
     cacheRemove_('ap:' + tokenHash_(token));

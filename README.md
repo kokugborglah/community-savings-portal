@@ -47,7 +47,7 @@ The web app runs as the owning account. Members never get direct access to the s
 
 The security work is the main reason this repository is public.
 
-- [Security review](docs/SECURITY_REVIEW.md): 13 findings across two review passes (3 Critical, 5 High, 4 Medium, 1 Low), with the root cause and fix for each.
+- [Security review](docs/SECURITY_REVIEW.md): 18 findings across two review passes (3 Critical, 7 High, 6 Medium, 2 Low), with the root cause and fix for each.
 - [Threat model](docs/THREAT_MODEL.md): assets, attackers, trust boundaries and STRIDE threats with their controls.
 - [Known limitations](docs/KNOWN_LIMITATIONS.md): what is still weak and why.
 - [Controls mapping](docs/CONTROLS_MAPPING.md): controls mapped to the Data Protection Act 2012 (Act 843) principles and OWASP ASVS areas.
