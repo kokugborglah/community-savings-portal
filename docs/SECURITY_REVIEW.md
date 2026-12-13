@@ -2,7 +2,9 @@
 
 **Scope:** all four source files (`Code.gs`, `Index.html`, `Dashboard.gs`, `DashboardView.html`), about 12,000 lines, version 2.9.x. Method: manual line-by-line review of every function reachable from the browser, every place server data is written into the page, and every place user input reaches Google Sheets, Drive or Gmail.
 
-**Reviews:** first pass on 3 December 2026 (SEC-01 to SEC-10, against `Code.gs` and `Index.html`). Second pass on 13 December 2026 added the dashboard component (SEC-11 to SEC-13) and confirmed each earlier fix in the code.
+**Reviews:** first pass on 3 December 2026 (SEC-01 to SEC-10, against `Code.gs` and `Index.html`). Second pass on 13 December 2026 added the dashboard component (SEC-11 to SEC-13), re-checked the server and member app for account-state, rate-limit and client-side gaps (SEC-14 to SEC-18), and confirmed each earlier fix in the code. Fixes shipped in versions 2.9.2 to 2.9.4.
+
+**Totals:** 18 findings: 3 Critical, 7 High, 6 Medium, 2 Low. 17 fixed in code; SEC-10 is partly fixed, with two operational items left.
 
 **Severity:** Critical = unauthenticated access to member data or money records. High = an attacker with some access can take over a session, run script in another user's browser, or bypass a security control. Medium = weakens a control or enables abuse. Low = hygiene.
 
@@ -18,11 +20,16 @@
 | SEC-05 | High | Admin one-time code counter could be reset; several tokens hashed without a secret | Fixed |
 | SEC-06 | High | Reset and verify tokens from the URL not filtered | Fixed |
 | SEC-12 | High | Stored XSS in the management dashboard through member-entered text | Fixed |
+| SEC-14 | High | A removed or rejected member could rejoin by accepting an invitation | Fixed |
+| SEC-15 | High | Linked accounts kept access to inactive accounts' pods; unlinking left indirect links in place | Fixed |
 | SEC-07 | Medium | Frame guard did nothing in Firefox | Fixed |
 | SEC-08 | Medium | One shared signup counter let spam block invited members | Fixed |
 | SEC-09 | Medium | Drive auto-sharing rule could match unintended files | Fixed |
 | SEC-10 | Medium | Email header injection, low hashing cost, SMS backups left on disk | Partly fixed |
+| SEC-16 | Medium | Sign-in rate limits failed open when the cache service timed out | Fixed |
+| SEC-17 | Medium | Dashboard read sheet columns by fixed position, so a moved column could misread role or removal status | Fixed |
 | SEC-13 | Low | Real member data hard-coded as fallback values in the dashboard | Fixed |
+| SEC-18 | Low | Document viewer trusted any address; a few values and handlers missed the escaping and delegation rules | Fixed |
 
 ## Findings
 
@@ -67,6 +74,16 @@
 **Impact:** a member who reported a payout problem with a script in the note would have it run in the admin's browser when the dashboard opened.
 **Fix:** an `esc()` helper is applied to all 52 interpolated values; the status banner now uses `textContent`.
 
+### SEC-14 (High): removed members could rejoin through an invitation
+**What:** when an invited email already had an account, `acceptInvite` checked the password and placed the person in a pod without checking whether the account had been removed, rejected or was still pending.
+**Impact:** a member removed for default, whose sign-in details had not yet been erased, could regain full membership through any sponsor's invitation.
+**Fix:** removed, rejected, pending and admin accounts are refused at that step, and the invitation is marked superseded for removed or rejected accounts.
+
+### SEC-15 (High): linked accounts outlived the account's status
+**What:** the list of a user's pods included linked accounts without checking they were still active members; the session did not re-check the active pod's account; unlinking removed only the direct link, so A to C to B chains stayed connected.
+**Impact:** a person could keep viewing a pod through a linked account after that account was removed, or after unlinking it.
+**Fix:** only active member accounts count when building the linked group and the pod list; the session falls back to the signed-in account if the linked one is inactive; unlinking removes the account from the whole linked group.
+
 ### SEC-07 (Medium): frame guard skipped in Firefox
 **What:** the client-side check that the page is framed only by the group's Google Site read `window.location.ancestorOrigins`, which Firefox does not provide, and then allowed everything.
 **Fix:** falls back to `document.referrer` and blocks any non-Google, non-Site framing origin. See Known limitations: this remains a client-side control.
@@ -84,10 +101,25 @@
 **What:** subjects were not stripped of line breaks; password hashing uses 100 HMAC rounds; the reconciliation tool encourages exporting full SMS histories.
 **Fix:** line breaks removed from all subjects. Hashing cost and SMS backup handling are operational items in Known limitations.
 
+### SEC-16 (Medium): rate limits failed open during cache outages
+**What:** sign-in lockouts and one-time code limits were kept only in Apps Script's cache. When cache calls timed out, the code skipped the checks rather than blocking.
+**Impact:** during a cache outage, password and code guessing were not limited.
+**Fix:** when the cache is marked broken, the counters fall back to Script Properties, and the stored code is wiped after five wrong guesses. Normal operation makes no extra calls.
+
+### SEC-17 (Medium): fixed column positions in the dashboard
+**What:** `Dashboard.gs` read each sheet by fixed column numbers, while the main app finds columns by header text.
+**Impact:** inserting or moving a column in the Users sheet could make the dashboard read the wrong field as the role or removal date, and count removed members as active.
+**Fix:** `resolveDashCols_` finds each column by its header name, with the old numbers kept only as a fallback.
+
 ### SEC-13 (Low): real data as fallback values
 **What:** when the payout sheet was empty, the dashboard returned two hard-coded payout records with real names, emails and a transaction reference, and showed "11 active members" when it could not count.
 **Impact:** personal data in source code, and a dashboard that could show invented figures.
-**Fix:** fallbacks removed; empty data now shows as empty.
+**Fix:** fallbacks removed from `Dashboard.gs`; empty data now shows as empty. In 2.9.4 the sample records in `DashboardView.html`'s offline preview were removed as well.
+
+### SEC-18 (Low): defence-in-depth gaps in the member app
+**What:** the document viewer displayed whatever address the server returned; one button label was inserted without escaping; the payout preference card still used inline handlers.
+**Impact:** none exploitable on its own, since the values come from the server or from fixed amounts, but each broke a rule the rest of the code follows.
+**Fix:** `isSafeDocSrc` allows only Google Drive addresses and inline images in the viewer; the label is escaped; the preference buttons use the delegated listener. The server's dashboard function no longer writes to the sheet while building a read.
 
 ## Verified controls
 Confirmed in code during the second pass: server-side role checks on every admin function (`requireAdmin_`); member-only actions behind `requireMember_`; formula-injection protection on every sheet write (`sheetSafe_`); per-user salts with a secret pepper; session expiry after 8 hours; append-only audit log written by the app; phone-number changes held until the admin confirms by call-back; split-payout recipients' numbers hidden from other members.
