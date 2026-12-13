@@ -1,0 +1,8 @@
+.clasp*
+node_modules/
+*.xml
+*.csv
+*.xlsx
+backups/
+PRIVATE*
+.DS_Store
