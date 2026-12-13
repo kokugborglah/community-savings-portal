@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<!-- DashboardView.html  -  Version 2.9.3  -  2026-12-13 -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Community Savings Portal - Executive Management Dashboard</title>
+  <style>
+    :root {
+      --bg-dark: #0b1120;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.15);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.15);
+      --blue: #06b6d4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .header-left h1 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #fff;
+    }
+    .header-left p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    .header-right {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+    }
+    .btn-primary {
+      background-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background-color: var(--primary-hover);
+    }
+    .btn-secondary {
+      background-color: var(--card-bg);
+      color: var(--text-main);
+      border-color: var(--card-border);
+    }
+    .btn-secondary:hover {
+      background-color: #334155;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .tab-btn {
+      padding: 10px 20px;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover {
+      color: var(--text-main);
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+    .tab-content {
+      display: none;
+    }
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 16px;
+      position: relative;
+    }
+    .stat-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .stat-value {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: #fff;
+    }
+    .stat-badge {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 9999px;
+    }
+    .badge-green { background: var(--green-bg); color: var(--green); }
+    .badge-amber { background: var(--amber-bg); color: var(--amber); }
+    .badge-red { background: var(--red-bg); color: var(--red); }
+    .badge-neutral { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
+
+    /* Pod Cards */
+    .pod-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    .pod-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+    .pod-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .pod-title {
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    .metric-label { color: var(--text-muted); }
+    .metric-val { font-weight: 600; color: #fff; }
+
+    /* Progress bar */
+    .bar-container {
+      width: 100%;
+      height: 8px;
+      background: #334155;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.4s ease;
+    }
+    .fill-green { background: var(--green); }
+    .fill-amber { background: var(--amber); }
+    .fill-red { background: var(--red); }
+
+    /* Table Styles */
+    .table-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .table-header-box {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .table-header-box h2 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+    th {
+      background-color: rgba(15, 23, 42, 0.6);
+      color: var(--text-muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--card-border);
+    }
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--card-border);
+      color: var(--text-main);
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    tr:hover td {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Notification Banner */
+    .alert-banner {
+      padding: 12px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-bottom: 20px;
+      display: none;
+    }
+    .alert-success { background: var(--green-bg); color: var(--green); border: 1px solid var(--green); }
+    .alert-error { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+
+    /* Spinner */
+    .spinner {
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-top-color: #fff;
+      border-radius: 50%;
+      width: 14px;
+      height: 14px;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <h1>Executive Management Dashboard</h1>
+      <p id="subHeader">Community Savings Portal Operational & Governance Analytics (Ghana Cedi - GHS)</p>
+    </div>
+    <div class="header-right">
+      <button class="btn btn-secondary" onclick="loadDashboardData()" id="refreshBtn">Refresh Data</button>
+      <button class="btn btn-primary" onclick="triggerCsvExport()" id="exportBtn">Export Evidence CSV</button>
+    </div>
+  </div>
+
+  <!-- Notification Banner -->
+  <div id="statusAlert" class="alert-banner"></div>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('overview')">Overview</button>
+    <button class="tab-btn" onclick="switchTab('pods')">Pods</button>
+    <button class="tab-btn" onclick="switchTab('cycleEvidence')">Cycle Evidence (Action O2)</button>
+    <button class="tab-btn" onclick="switchTab('disputes')">Disputes</button>
+  </div>
+
+  <!-- Tab 1: Overview -->
+  <div id="tab-overview" class="tab-content active">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Pods</div>
+        <div class="stat-value" id="kpi-totalPods">-</div>
+        <span class="stat-badge badge-neutral" id="kpi-activePods">- active</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Active Members</div>
+        <div class="stat-value" id="kpi-activeMembers">-</div>
+        <span class="stat-badge badge-neutral">Good Standing</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Contribution Rate</div>
+        <div class="stat-value" id="kpi-contribRate">-%</div>
+        <span class="stat-badge" id="badge-contribRate">-</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Payout Rate</div>
+        <div class="stat-value" id="kpi-payoutRate">-%</div>
+        <span class="stat-badge" id="badge-payoutRate">-</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Open Disputes</div>
+        <div class="stat-value" id="kpi-openDisputes">-</div>
+        <span class="stat-badge" id="badge-openDisputes">-</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Resolution Rate</div>
+        <div class="stat-value" id="kpi-resolutionRate">-%</div>
+        <span class="stat-badge" id="badge-resolutionRate">-</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Avg Resolution Time</div>
+        <div class="stat-value" id="kpi-avgHours">- hrs</div>
+        <span class="stat-badge badge-neutral">Target: &lt; 24h</span>
+      </div>
+    </div>
+
+    <!-- Quick Pod Highlights -->
+    <div class="table-card">
+      <div class="table-header-box">
+        <h2>Pod Health Summary</h2>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Pod Name</th>
+              <th>Status</th>
+              <th>Members</th>
+              <th>Round</th>
+              <th>Expected Pot</th>
+              <th>Collected</th>
+              <th>Contribution Rate</th>
+              <th>Payout Rate</th>
+            </tr>
+          </thead>
+          <tbody id="overview-pods-tbody">
+            <tr><td colspan="8" style="text-align:center; padding: 24px; color: var(--text-muted);">Loading summary...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: Pods -->
+  <div id="tab-pods" class="tab-content">
+    <div class="pod-cards-grid" id="pods-cards-container"></div>
+    <div class="table-card">
+      <div class="table-header-box">
+        <h2>All Pods Detailed Performance</h2>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Pod Identifier</th>
+              <th>Status</th>
+              <th>Cadence</th>
+              <th>Pot Value</th>
+              <th>Contribution Progress</th>
+              <th>Payout Confirmation</th>
+            </tr>
+          </thead>
+          <tbody id="pods-detail-tbody">
+            <tr><td colspan="6" style="text-align:center; padding: 24px; color: var(--text-muted);">Loading pods...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 3: Cycle Evidence (Action O2) -->
+  <div id="tab-cycleEvidence" class="tab-content">
+    <div class="table-card">
+      <div class="table-header-box">
+        <div>
+          <h2>Action O2: Cycle Evidence Table</h2>
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+            Auditable distribution records, MoMo/GhanaPay references & member receipt confirmations
+          </p>
+        </div>
+        <button class="btn btn-secondary" onclick="triggerCsvExport()">Export to Drive</button>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Evidence ID</th>
+              <th>Pod & Round</th>
+              <th>Slot</th>
+              <th>Scheduled</th>
+              <th>Target / Collected</th>
+              <th>Rate</th>
+              <th>Recipient</th>
+              <th>Disbursed</th>
+              <th>Reference</th>
+              <th>Status</th>
+              <th>Audit Status</th>
+            </tr>
+          </thead>
+          <tbody id="cycle-evidence-tbody">
+            <tr><td colspan="11" style="text-align:center; padding: 24px; color: var(--text-muted);">Loading evidence...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 4: Disputes -->
+  <div id="tab-disputes" class="tab-content">
+    <div class="table-card">
+      <div class="table-header-box">
+        <h2>Recent Governance & Payout Disputes (Last 10)</h2>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Dispute ID</th>
+              <th>Pod</th>
+              <th>Member</th>
+              <th>Description</th>
+              <th>Raised Date</th>
+              <th>Status</th>
+              <th>Resolution Details</th>
+            </tr>
+          </thead>
+          <tbody id="disputes-tbody">
+            <tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--text-muted);">Loading disputes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let globalDashboardData = null;
+
+    function switchTab(tabKey) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+      const targetBtn = Array.from(document.querySelectorAll('.tab-btn')).find(b =>
+        b.getAttribute('onclick') && b.getAttribute('onclick').indexOf(tabKey) >= 0
+      );
+      if (targetBtn) targetBtn.classList.add('active');
+
+      const targetContent = document.getElementById('tab-' + tabKey);
+      if (targetContent) targetContent.classList.add('active');
+    }
+
+    function showAlert(message, isError) {
+      const el = document.getElementById('statusAlert');
+      el.className = 'alert-banner ' + (isError ? 'alert-error' : 'alert-success');
+      el.textContent = message;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 8000);
+    }
+
+    // True when this page runs inside the member portal's Admin Console (see openMgmtDashboard in Index.html)
+    const PORTAL_MODE = (function () {
+      try { return window.parent !== window && typeof window.parent.__dashFetch === 'function'; } catch (e) { return false; }
+    })();
+
+    function esc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function formatCurrency(val, currency) {
+      const num = Number(val) || 0;
+      return (currency || 'GHS') + ' ' + num.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function getRateBadge(rate) {
+      if (rate >= 90) return `<span class="stat-badge badge-green">${rate}% Optimal</span>`;
+      if (rate >= 70) return `<span class="stat-badge badge-amber">${rate}% Fair</span>`;
+      return `<span class="stat-badge badge-red">${rate}% Attention</span>`;
+    }
+
+    // Updates a badge in place. (The old code replaced the whole element, which removed its id,
+    // so the second load, for example the Refresh button, could not find it and failed.)
+    function setRateBadge(id, rate) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const r = Number(rate) || 0;
+      el.className = 'stat-badge ' + (r >= 90 ? 'badge-green' : r >= 70 ? 'badge-amber' : 'badge-red');
+      el.textContent = r + '% ' + (r >= 90 ? 'Optimal' : r >= 70 ? 'Fair' : 'Attention');
+    }
+
+    function getRateColorClass(rate) {
+      if (rate >= 90) return 'fill-green';
+      if (rate >= 70) return 'fill-amber';
+      return 'fill-red';
+    }
+
+    function renderDashboard(data) {
+      globalDashboardData = data;
+      const cur = data.currency || 'GHS';
+      const ov = data.overview || {};
+
+      document.getElementById('subHeader').textContent =
+        `Community Savings Portal Operational & Governance Analytics (${cur}) • Updated: ` + new Date(data.timestamp || Date.now()).toLocaleTimeString();
+
+      // Stat Tiles
+      document.getElementById('kpi-totalPods').textContent = ov.totalPods || 0;
+      document.getElementById('kpi-activePods').textContent = (ov.activePods || 0) + ' active / ' + (ov.openPods || 0) + ' open';
+      document.getElementById('kpi-activeMembers').textContent = ov.activeMembers || 0;
+
+      document.getElementById('kpi-contribRate').textContent = (ov.contributionRate || 0) + '%';
+      setRateBadge('badge-contribRate', ov.contributionRate || 0);
+
+      document.getElementById('kpi-payoutRate').textContent = (ov.payoutRate || 0) + '%';
+      setRateBadge('badge-payoutRate', ov.payoutRate || 0);
+
+      document.getElementById('kpi-openDisputes').textContent = ov.openDisputes || 0;
+      const disputeBadge = document.getElementById('badge-openDisputes');
+      if (ov.openDisputes === 0) {
+        disputeBadge.className = 'stat-badge badge-green';
+        disputeBadge.textContent = 'Zero Disputes';
+      } else {
+        disputeBadge.className = 'stat-badge badge-amber';
+        disputeBadge.textContent = ov.openDisputes + ' Pending';
+      }
+
+      document.getElementById('kpi-resolutionRate').textContent = (ov.disputeResolutionRate || 0) + '%';
+      setRateBadge('badge-resolutionRate', ov.disputeResolutionRate || 0);
+
+      document.getElementById('kpi-avgHours').textContent = (ov.avgResolutionHours || 0) + ' hrs';
+
+      // Pods rendering
+      const pods = data.pods || [];
+      const ovPodsTbody = document.getElementById('overview-pods-tbody');
+      const podsCardContainer = document.getElementById('pods-cards-container');
+      const podsDetailTbody = document.getElementById('pods-detail-tbody');
+
+      if (pods.length === 0) {
+        ovPodsTbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding: 16px;">No pods configured.</td></tr>';
+        podsCardContainer.innerHTML = '<div style="color:var(--text-muted);">No pods found.</div>';
+        podsDetailTbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 16px;">No pods found.</td></tr>';
+      } else {
+        let ovHtml = '';
+        let cardHtml = '';
+        let detailHtml = '';
+
+        pods.forEach(p => {
+          const statusBadge = p.status.toUpperCase() === 'ACTIVE'
+            ? '<span class="stat-badge badge-green">ACTIVE</span>'
+            : '<span class="stat-badge badge-amber">' + p.status + '</span>';
+
+          // Overview row
+          ovHtml += `
+            <tr>
+              <td><strong>${esc(p.podName)}</strong></td>
+              <td>${statusBadge}</td>
+              <td>${esc(p.memberCount)}/${esc(p.maxSize || 6)}</td>
+              <td>Round ${esc(p.currentRound)}</td>
+              <td>${formatCurrency(p.expectedCollection, cur)}</td>
+              <td>${formatCurrency(p.actualCollection, cur)}</td>
+              <td>${esc(p.contributionRate)}%</td>
+              <td>${esc(p.payoutRate)}%</td>
+            </tr>
+          `;
+
+          // Pods card
+          cardHtml += `
+            <div class="pod-card">
+              <div class="pod-header">
+                <span class="pod-title">${esc(p.podName)}</span>
+                ${statusBadge}
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Payout Pot:</span>
+                <span class="metric-val">${formatCurrency(p.payoutAmount, cur)}</span>
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Membership:</span>
+                <span class="metric-val">${esc(p.memberCount)} of ${esc(p.maxSize || 6)} members</span>
+              </div>
+              <div class="metric-row">
+                <span class="metric-label">Schedule:</span>
+                <span class="metric-val">${esc(p.frequency)} (Round ${esc(p.currentRound)})</span>
+              </div>
+              <div style="margin-top: 14px;">
+                <div class="metric-row" style="margin-bottom: 2px;">
+                  <span class="metric-label">Contribution Rate:</span>
+                  <span class="metric-val">${esc(p.contributionRate)}%</span>
+                </div>
+                <div class="bar-container">
+                  <div class="bar-fill ${getRateColorClass(p.contributionRate)}" style="width: ${esc(p.contributionRate)}%"></div>
+                </div>
+              </div>
+              <div style="margin-top: 10px;">
+                <div class="metric-row" style="margin-bottom: 2px;">
+                  <span class="metric-label">Payout Delivery & Confirm:</span>
+                  <span class="metric-val">${esc(p.payoutRate)}%</span>
+                </div>
+                <div class="bar-container">
+                  <div class="bar-fill ${getRateColorClass(p.payoutRate)}" style="width: ${esc(p.payoutRate)}%"></div>
+                </div>
+              </div>
+            </div>
+          `;
+
+          // Pods detail row
+          detailHtml += `
+            <tr>
+              <td>
+                <div style="font-weight: 600;">${esc(p.podName)}</div>
+                <div style="font-size: 11px; color: var(--text-muted);">${esc(p.podId)}</div>
+              </td>
+              <td>${statusBadge}</td>
+              <td>${esc(p.frequency)}</td>
+              <td>${formatCurrency(p.payoutAmount, cur)}</td>
+              <td style="min-width: 140px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom: 2px;">
+                  <span>${esc(p.contributionRate)}%</span>
+                  <span style="color:var(--text-muted);">${formatCurrency(p.actualCollection, cur)}</span>
+                </div>
+                <div class="bar-container">
+                  <div class="bar-fill ${getRateColorClass(p.contributionRate)}" style="width:${esc(p.contributionRate)}%"></div>
+                </div>
+              </td>
+              <td style="min-width: 140px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom: 2px;">
+                  <span>${esc(p.payoutRate)}%</span>
+                  <span style="color:var(--text-muted);">${formatCurrency(p.disbursedAmount, cur)}</span>
+                </div>
+                <div class="bar-container">
+                  <div class="bar-fill ${getRateColorClass(p.payoutRate)}" style="width:${esc(p.payoutRate)}%"></div>
+                </div>
+              </td>
+            </tr>
+          `;
+        });
+
+        ovPodsTbody.innerHTML = ovHtml;
+        podsCardContainer.innerHTML = cardHtml;
+        podsDetailTbody.innerHTML = detailHtml;
+      }
+
+      // Cycle Evidence Rendering
+      const evs = data.cycleEvidence || [];
+      const evTbody = document.getElementById('cycle-evidence-tbody');
+      if (evs.length === 0) {
+        evTbody.innerHTML = '<tr><td colspan="11" style="text-align:center; padding: 16px;">No cycle evidence records available.</td></tr>';
+      } else {
+        let evHtml = '';
+        evs.forEach(e => {
+          const isConfirmed = String(e.status).toLowerCase().indexOf('confirm') >= 0;
+          const statusBadge = isConfirmed
+            ? '<span class="stat-badge badge-green">Confirmed</span>'
+            : '<span class="stat-badge badge-amber">Awaiting confirmation</span>';
+
+          evHtml += `
+            <tr>
+              <td><span style="font-family: monospace; font-size: 11px; color: var(--blue);">${esc(e.evidenceId)}</span></td>
+              <td><strong>${esc(e.podName)}</strong> (R${esc(e.round)})</td>
+              <td>Slot ${esc(e.slot)}</td>
+              <td>${esc(e.scheduledDate || '-')}</td>
+              <td>${formatCurrency(e.targetPot, cur)} / ${formatCurrency(e.collectedAmount, cur)}</td>
+              <td><span style="font-weight:600;">${esc(e.contributionRate)}%</span></td>
+              <td>
+                <div style="font-weight:600;">${esc(e.recipientName)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${esc(e.recipientMemberId || '')}</div>
+              </td>
+              <td>${formatCurrency(e.disbursedAmount, cur)}</td>
+              <td><span style="font-family: monospace; font-size: 11px;">${esc(e.transactionRef || '-')}</span></td>
+              <td>${statusBadge}</td>
+              <td><span style="font-size:12px; color:var(--text-muted);">${esc(e.auditStatus)}</span></td>
+            </tr>
+          `;
+        });
+        evTbody.innerHTML = evHtml;
+      }
+
+      // Disputes Rendering
+      const disputes = data.disputes || [];
+      const dispTbody = document.getElementById('disputes-tbody');
+      if (disputes.length === 0) {
+        dispTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--green);">No active or recorded disputes. All pods operational!</td></tr>';
+      } else {
+        let dispHtml = '';
+        disputes.forEach(d => {
+          const isResolved = String(d.status).toLowerCase().indexOf('resolve') >= 0;
+          const badge = isResolved
+            ? '<span class="stat-badge badge-green">Resolved</span>'
+            : '<span class="stat-badge badge-amber">' + esc(d.status) + '</span>';
+
+          dispHtml += `
+            <tr>
+              <td><span style="font-family: monospace; font-size: 11px; color: var(--blue);">${esc(d.disputeId)}</span></td>
+              <td><strong>${esc(d.podName)}</strong></td>
+              <td>
+                <div>${esc(d.memberName || d.memberEmail)}</div>
+                <div style="font-size: 11px; color: var(--text-muted);">${esc(d.memberEmail)}</div>
+              </td>
+              <td>${esc(d.description)}</td>
+              <td>${esc(d.dateRaised || '-')}</td>
+              <td>${badge}</td>
+              <td>
+                <div style="font-size: 12px;">${d.resolution || (isResolved ? 'Resolved satisfactorily' : 'Under admin review')}</div>
+                ${d.dateResolved ? `<div style="font-size: 11px; color: var(--text-muted);">Resolved: ${esc(d.dateResolved)}</div>` : ''}
+              </td>
+            </tr>
+          `;
+        });
+        dispTbody.innerHTML = dispHtml;
+      }
+    }
+
+    function loadDashboardData() {
+      const btn = document.getElementById('refreshBtn');
+      btn.innerHTML = '<span class="spinner"></span> Loading...';
+      btn.disabled = true;
+
+      // Inside the member portal (Admin Console): data comes from the portal, which checks the admin session
+      if (PORTAL_MODE) {
+        const done = function () { btn.innerHTML = 'Refresh Data'; btn.disabled = false; };
+        if (window.__DASH_DATA__) {
+          const first = window.__DASH_DATA__; window.__DASH_DATA__ = null;
+          done(); renderDashboard(first); return;
+        }
+        window.parent.__dashFetch()
+          .then(function (data) { done(); renderDashboard(data); })
+          .catch(function (err) { done(); showAlert('Failed to load dashboard data: ' + ((err && err.message) || err), true); });
+        return;
+      }
+
+      // Google Apps Script Environment or standalone fallback
+      if (window.google && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function(response) {
+            btn.innerHTML = 'Refresh Data';
+            btn.disabled = false;
+            renderDashboard(response);
+          })
+          .withFailureHandler(function(err) {
+            btn.innerHTML = 'Refresh Data';
+            btn.disabled = false;
+            showAlert('Failed to load dashboard data: ' + (err.message || err), true);
+          })
+          .getDashboardData();
+      } else {
+        // Fallback preview data matching schema for testing outside of Sheets
+        setTimeout(() => {
+          btn.innerHTML = 'Refresh Data';
+          btn.disabled = false;
+          renderDashboard({
+            success: true,
+            timestamp: new Date().toISOString(),
+            currency: 'GHS',
+            overview: {
+              totalPods: 2,
+              activePods: 1,
+              openPods: 1,
+              activeMembers: 11,
+              contributionRate: 98,
+              payoutRate: 92,
+              openDisputes: 0,
+              disputeResolutionRate: 100,
+              avgResolutionHours: 18.5
+            },
+            pods: [
+              {
+                podId: 'POD-ALPHAPOD',
+                podName: 'Alpha Pod',
+                status: 'ACTIVE',
+                memberCount: 6,
+                maxSize: 6,
+                startDate: '2026-09-01',
+                frequency: 'Semi-monthly',
+                payoutAmount: 6000,
+                currentRound: 1,
+                expectedCollection: 6000,
+                actualCollection: 6000,
+                disbursedAmount: 6000,
+                contributionRate: 100,
+                payoutRate: 100
+              },
+              {
+                podId: 'POD-BETAPOD',
+                podName: 'Beta Pod',
+                status: 'OPEN',
+                memberCount: 5,
+                maxSize: 6,
+                startDate: '2026-10-01',
+                frequency: 'Monthly',
+                payoutAmount: 5000,
+                currentRound: 1,
+                expectedCollection: 0,
+                actualCollection: 0,
+                disbursedAmount: 0,
+                contributionRate: 100,
+                payoutRate: 100
+              }
+            ],
+            cycleEvidence: [
+              {
+                evidenceId: 'EV-ALP-R01-S01',
+                podName: 'Alpha Pod',
+                round: 1,
+                slot: 1,
+                scheduledDate: '2026-09-15',
+                targetPot: 6000,
+                collectedAmount: 6000,
+                contributionRate: 100,
+                recipientName: 'Ama Sample',
+                recipientMemberId: 'CS-MEMB01',
+                recipientEmail: 'member.d@example.com',
+                disbursedAmount: 6000,
+                transactionRef: 'PO-0000000001',
+                status: 'Confirmed by member',
+                confirmedDate: '2026-09-30',
+                auditStatus: 'Verified & Audited'
+              },
+              {
+                evidenceId: 'EV-ALP-R01-S02',
+                podName: 'Alpha Pod',
+                round: 1,
+                slot: 2,
+                scheduledDate: '2026-10-15',
+                targetPot: 6000,
+                collectedAmount: 6000,
+                contributionRate: 100,
+                recipientName: 'Esi Sample',
+                recipientMemberId: 'CS-MEMB02',
+                recipientEmail: 'member.f@example.com',
+                disbursedAmount: 5000,
+                transactionRef: '000000000001',
+                status: 'Awaiting confirmation',
+                confirmedDate: '',
+                auditStatus: 'Delivered - Advance Retained GHS 1,000'
+              }
+            ],
+            disputes: []
+          });
+        }, 400);
+      }
+    }
+
+    function triggerCsvExport() {
+      const btn = document.getElementById('exportBtn');
+      btn.innerHTML = '<span class="spinner"></span> Exporting...';
+      btn.disabled = true;
+
+      if (PORTAL_MODE) {
+        window.parent.__dashCsv()
+          .then(function () { btn.innerHTML = 'Export Evidence CSV'; btn.disabled = false; showAlert('Evidence CSV downloaded.', false); })
+          .catch(function (err) { btn.innerHTML = 'Export Evidence CSV'; btn.disabled = false; showAlert('Export failed: ' + ((err && err.message) || err), true); });
+        return;
+      }
+
+      if (window.google && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function(res) {
+            btn.innerHTML = 'Export Evidence CSV';
+            btn.disabled = false;
+            showAlert('Export complete: saved to Drive as ' + res.fileName, false);
+          })
+          .withFailureHandler(function(err) {
+            btn.innerHTML = 'Export Evidence CSV';
+            btn.disabled = false;
+            showAlert('Export failed: ' + (err.message || err), true);
+          })
+          .exportEvidenceTableCsv();
+      } else {
+        // Fallback download if running standalone
+        setTimeout(() => {
+          btn.innerHTML = 'Export Evidence CSV';
+          btn.disabled = false;
+          if (globalDashboardData && globalDashboardData.cycleEvidence) {
+            const evs = globalDashboardData.cycleEvidence;
+            let csv = "Evidence ID,Pod Name,Round,Slot,Scheduled Date,Target Pot,Collected Amount,Contribution Rate,Recipient,Disbursed Amount,Reference,Status,Audit Status\r\n";
+            evs.forEach(e => {
+              csv += `"${esc(e.evidenceId)}","${esc(e.podName)}","${esc(e.round)}","${esc(e.slot)}","${esc(e.scheduledDate)}","${esc(e.targetPot)}","${esc(e.collectedAmount)}","${esc(e.contributionRate)}%","${esc(e.recipientName)}","${esc(e.disbursedAmount)}","${esc(e.transactionRef)}","${esc(e.status)}","${esc(e.auditStatus)}"\r\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `Community_Savings_Cycle_Evidence_${new Date().toISOString().slice(0,10)}.csv`;
+            link.click();
+            showAlert('Downloaded CSV file locally (GAS Drive export active when loaded inside Google Sheets).', false);
+          }
+        }, 500);
+      }
+    }
+
+    // Initial load on page ready
+    window.addEventListener('DOMContentLoaded', loadDashboardData);
+  </script>
+</body>
+</html>
